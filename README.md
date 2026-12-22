@@ -14,6 +14,20 @@ As of 2023 [instagram.com](https://www.instagram.com) would not allow its users 
 
 The userscript allows a user to batch unsend DMs in a thread on the web version of [instagram.com](https://www.instagram.com) 
 
+## Features
+
+- **Unsend your messages** in a chat, one after the other, from the newest to the oldest.
+- **Remove your reactions** from the other person's messages, on its own or in the same run.
+- **Choose what goes** with filters: a date range (or a preset such as the last 7 days), words to look for, words to protect, text or media only, how many of the newest to keep, and how many to unsend before stopping.
+- **Hide their messages** while you work, so only yours stay on screen.
+- **Pause, resume, skip, or stop** at any point, and set the speed.
+- **Stay light in long chats.** Only the messages on or near the screen are looked at.
+- **Back off** when Instagram refuses, and stop after several refusals in a row.
+
+Every option is explained in the [user manual].
+
+> ⚠️ Unsending cannot be undone. The first time, set **Stop after** to a small number and try it on a chat that does not matter.
+
 ## State of Affairs
 
 ⚠️ Not all languages are supported as of yet so **please set your UI language to English before running the script**. If you do want your language supported you are always welcome to make a [contribution](./.github/CONTRIBUTING.md).
@@ -32,15 +46,19 @@ On the other hand, unsending of a thread will result in the deletion of messages
 
 ## How does it work 
 
-What is described below is the default unsend strategy/workflow as implemented by our default ui. 
-
 This script is meant to be run on the page that lists the message threads.  
 
 ⚠️ **The UI will only appear once you select a message thread**
 
+1. Open a chat, choose **Messages**, **Reactions**, or both in the menu, and press **Start**.
+2. The script handles what is on screen, scrolls up, and loads older messages as it goes.
+3. It ends at the oldest message, at the start of your date range, or at your limit. The status line says which, and how many messages were unsent, kept, refused, or missed.
+
+Keep the tab in front during a run, because browsers slow down background tabs. Opening another chat stops the run.
+
 ![UI Preview](preview.gif)
 
-> This showcases a very simple case where two users are logged to instagram using two distinct browser windows, the user on the right side is the one that's unsending its messages, as you can see, they are removed as well for the user on the left side.
+> This was recorded with an older version, so the menu looks different now. This showcases a very simple case where two users are logged to instagram using two distinct browser windows, the user on the right side is the one that's unsending its messages, as you can see, they are removed as well for the user on the left side.
 
 Click [here](./src/ui/default/README.md) to read about the default unsend strategy/workflow.
 
@@ -51,6 +69,13 @@ Click [here](./src/ui/default/README.md) to read about the default unsend strate
 # How can I use it?
 
 Read the [user manual].
+
+To run the code in this repository, build it and add `dist/idmu.user.js` to your userscript manager:
+
+```sh
+npm ci
+npm run build
+```
 
 ## Development
 
