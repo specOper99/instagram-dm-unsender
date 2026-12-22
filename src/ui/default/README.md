@@ -3,9 +3,9 @@
 The default UI is the first and default workflow and unsend strategy.
 > If you do not know what an unsend strategy or default workflow is please read the [definition of an ui](../README.md#what-an-ui-is).
 
-1. Load all the pages in the thread.
-2. Once the pages are loaded, scroll until a message is visible. This is because Instagram hides messages as you scroll so that those outside of the viewport are actually hidden.
-3. Once the first visible message is found, that is once certain steps are met, run the following workflow on the message:
+1. Look at the messages on screen. Instagram hides messages as you scroll, so those outside of the viewport cannot be used.
+2. Leave the ones the [filters](./run-filters.js) protect. A message whose date is not loaded yet waits until its date separator is.
+3. Run the following workflow on each of the others:
 
      1. Show action menu button:
         Dispatch a mouseover for this message so that the three dots button appears.
@@ -19,6 +19,8 @@ The default UI is the first and default workflow and unsend strategy.
      4. Click "confirm":
         Click the "confirm" button inside the modal.
         
+4. Scroll one screen toward older messages, load the next page when the edge is reached, and start again. [thread-walk.js](./thread-walk.js) does this for messages, for reactions, and for both together.
+
 > There is no concurrency. Messages are unsent one after the other by using a queue.
 
 ## Why are messages unsent one after another? 

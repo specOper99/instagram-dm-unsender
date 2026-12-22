@@ -60,3 +60,9 @@ test("abort controller", async t => {
 	}, { message: "waitForElement aborted: foo" })
 })
 
+
+test("waitForElement rejects at once when it is already aborted", async t => {
+	const abortController = new AbortController()
+	abortController.abort()
+	await t.throwsAsync(waitForElement(t.context.document.body, () => null, abortController))
+})

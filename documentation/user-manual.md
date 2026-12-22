@@ -7,7 +7,7 @@ The script is expected to run on the page that contain the relevant messages; wh
 1. Install a userscript manager
 2. [Install the userscript](#installing)
 3. Go to your messages and select a chat 
-4. There a menu with a button titled "Unsend all DMs" should appear
+4. There a menu with a "Start" button should appear
 
 ## Install a userscript manager
 
@@ -26,4 +26,43 @@ Install a Userscript manager for your browser :
 
 [Older releases](https://github.com/thoughtsunificator/instagram-dm-unsender/releases)
 
+## Use the menu
 
+| Control | What it does |
+|---|---|
+| Messages | Unsends your messages. |
+| Reactions | Removes your reactions from their messages. Can run together with Messages. |
+| Hide their messages | Hides the other person's messages on your screen. Nothing changes for them. |
+| Filters | Narrows a run. See [below](#choose-what-gets-unsent). |
+| Speed | The gap between clicks. A slower speed is less likely to be refused. |
+| Ping when done | Plays a short tone when the run ends. |
+| Start, Pause, Resume | Runs, holds, and continues from the same place. |
+| Skip | Leaves the message or reaction that is being handled and moves on. |
+| Stop | Ends the run. |
+
+The status line counts what happened:
+
+- **skipped**: you pressed Skip.
+- **refused**: Instagram did not accept it. After 6 in a row the run stops. Wait a while before starting again.
+- **missed**: the menu or the reaction did not open after 3 tries.
+- **kept**: a filter protected it.
+- **not yours**: the reaction belongs to someone else.
+
+## Choose what gets unsent
+
+Open **Filters** in the menu. With no filter on, a run unsends every message you sent in the chat. When several are on, a message has to pass all of them.
+
+| Filter | What it does |
+|---|---|
+| Dates | Ready-made ranges, such as the last 7 days or older than a year. They fill in the two dates below. |
+| From, To | First and last day to touch, both included. Leave one empty for no limit on that side. Use the same day twice for a single day. |
+| Only with | Unsends only messages with one of these words. Separate them with commas. |
+| Never with | Keeps every message with one of these words. |
+| Type | Everything, text only, or media only (photos, videos, voice messages, shared posts). |
+| Keep newest | Leaves this many of your newest messages. |
+| Stop after | Stops once this many messages are unsent. |
+
+- Reactions follow the dates only.
+- A message whose date or type can't be read is kept.
+- Filters stay on until you clear them, and they can't be changed during a run.
+- Dates come from the separators Instagram shows between messages. A conversation that runs past midnight under one separator counts as the day it started.
