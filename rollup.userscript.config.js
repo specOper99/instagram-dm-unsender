@@ -12,7 +12,7 @@ export default {
 	output: {
 		file: "./dist/idmu.user.js",
 		format: "iife",
-		sourcemap: "inline"
+		sourcemap: isDevelopment && "inline"
 	},
 	plugins: [
 		{

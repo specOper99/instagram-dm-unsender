@@ -218,9 +218,11 @@ export function createMessageActionsMenuElement(document, includesUnsend=true) {
 			confirmElement.setAttribute("role", "dialog")
 			const confirmUnsend = document.createElement("button")
 			confirmUnsend.id = "confirmUnsend"
+			confirmUnsend.textContent = "Unsend"
 			confirmElement.appendChild(confirmUnsend)
 			const cancelUnsend = document.createElement("button")
 			cancelUnsend.id = "cancelUnsend"
+			cancelUnsend.textContent = "Cancel"
 			confirmElement.appendChild(cancelUnsend)
 			menuElement.replaceWith(confirmElement)
 			console.debug("Creating htmlConfirm modal and setting listener")

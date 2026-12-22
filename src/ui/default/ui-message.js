@@ -3,6 +3,12 @@
 import UIComponent from "../ui-component.js"
 
 import * as strings from "./strings.js"
+import { isRowCleared } from "./dom-lookup.js"
+import { rowBody } from "./row-content.js"
+import { dismissWithEscape, isAllowlisted, isUnsendConfirm, pressOwnControl } from "./safe-press.js"
+
+const CONFIRM_TIMEOUT_MS = 5000
+const CONFIRM_POLL_MS = 50
 
 /**
  * Dispatches pointer and mouse hover events on a target element.
@@ -26,6 +32,178 @@ function dispatchHoverIn(target) {
 	target.dispatchEvent(new MouseEvent("mouseenter", { ...opts, bubbles: false }))
 	target.dispatchEvent(new MouseEvent("mouseover", opts))
 	target.dispatchEvent(new MouseEvent("mousemove", opts))
+}
+
+/**
+ * Instagram ignores untrusted hover events. Call the React listener directly
+ * so the message actions button is mounted.
+ *
+ * @param {Element} element
+ * @param {Set<function>} called Listeners already run. Every child of a row leads to the same ones,
+ * and running them once per child makes Instagram render the row dozens of times.
+ */
+function invokeReactHover(element, called) {
+	const fiberKey = Object.keys(element).find(key => key.startsWith("__reactFiber$") || key.startsWith("__reactInternalInstance$"))
+	let fiber = fiberKey ? element[fiberKey] : null
+	const propKey = Object.keys(element).find(key => key.startsWith("__reactProps$"))
+	const seeds = []
+	if (propKey && element[propKey]) {
+		seeds.push(element[propKey])
+	}
+	let depth = 0
+	while (fiber && depth < 16) {
+		if (fiber.memoizedProps) {
+			seeds.push(fiber.memoizedProps)
+		}
+		fiber = fiber.return
+		depth++
+	}
+	for (const props of seeds) {
+		for (const name of ["onPointerEnter", "onPointerOver", "onMouseEnter", "onMouseOver"]) {
+			if (typeof props[name] !== "function" || called.has(props[name])) {
+				continue
+			}
+			called.add(props[name])
+			try {
+				props[name]({
+					type: name.replace(/^on/, "").toLowerCase(),
+					target: element,
+					currentTarget: element,
+					bubbles: true,
+					nativeEvent: {},
+					preventDefault() {},
+					stopPropagation() {},
+					persist() {},
+				})
+			} catch (error) {
+				console.debug(error)
+			}
+		}
+	}
+}
+
+/**
+ * @param {Element[]} targets
+ */
+function hoverAll(targets) {
+	const called = new Set()
+	for (const target of targets) {
+		dispatchHoverIn(target)
+		invokeReactHover(target, called)
+	}
+}
+
+/**
+ * Find the Unsend menu item by its own name. A parent that contains every menu item does not match.
+ *
+ * @param {Document} doc
+ * @returns {Element|null}
+ */
+function findUnsendControl(doc) {
+	const scopes = [...doc.querySelectorAll("[role=menu], [role=listbox], [role=dialog]")]
+	for (const scope of scopes) {
+		if (scope.closest("#idmu-root")) {
+			continue
+		}
+		const nodes = scope.querySelectorAll("[role=menuitem], [role=option], [role=button], button")
+		for (const node of nodes) {
+			if (!isAllowlisted(node, strings.matchesUnsendLabel)) {
+				continue
+			}
+			return node
+		}
+	}
+	return null
+}
+
+/**
+ * Confirm button whose own name is Unsend, inside a dialog that is not this script's menu.
+ *
+ * @param {Document} doc
+ * @param {Element} unsendButton
+ * @returns {Element|null}
+ */
+/**
+ * The actions-menu Unsend item. It sits in a dialog too, and it is not the confirm button.
+ *
+ * @param {Element} button
+ * @param {Element} unsendButton
+ * @returns {boolean}
+ */
+function isMenuControl(button, unsendButton) {
+	if (!button || !unsendButton) {
+		return false
+	}
+	return button === unsendButton || button.contains(unsendButton) || unsendButton.contains(button)
+}
+
+/**
+ * @param {Element} element
+ * @returns {string}
+ */
+function controlName(element) {
+	return `${element.getAttribute?.("aria-label") || ""} ${element.textContent || ""}`.replace(/\s+/g, " ").trim().toLocaleLowerCase()
+}
+
+/**
+ * The Unsend/Cancel modal. The actions menu also has an Unsend button, plus Reply.
+ *
+ * @param {Element} dialog
+ * @returns {boolean}
+ */
+function isConfirmModal(dialog) {
+	const controls = [...dialog.querySelectorAll("button, [role=button]")]
+	if (!controls.some(control => isUnsendConfirm(control))) {
+		return false
+	}
+	const names = controls.map(controlName)
+	if (names.some(name => /\breply\b|\breact\b|\bforward\b|\bcopy\b/.test(name))) {
+		return false
+	}
+	return names.some(name => /\bcancel\b|إلغاء/.test(name))
+}
+
+function findUnsendConfirm(doc, unsendButton) {
+	const dialogs = [...doc.querySelectorAll("[role=dialog]")].filter(dialog => !dialog.closest("#idmu-root"))
+	for (let index = dialogs.length - 1; index >= 0; index--) {
+		const dialog = dialogs[index]
+		const buttons = [...dialog.querySelectorAll("button, [role=button]")]
+		const match = buttons.find(button => !isMenuControl(button, unsendButton) && isUnsendConfirm(button))
+		if (match) {
+			return match
+		}
+	}
+	return null
+}
+
+/**
+ * Confirm modals already on screen. The actions menu is not one of them.
+ *
+ * @param {Document} doc
+ * @returns {Element[]}
+ */
+function openConfirmDialogs(doc) {
+	return [...doc.querySelectorAll("[role=dialog]")].filter(dialog => !dialog.closest("#idmu-root") && isConfirmModal(dialog))
+}
+
+/**
+ * Let the current confirm close. Escape only if it is still up, so the next message does not open a second one.
+ *
+ * @param {Document} doc
+ * @param {AbortSignal} signal
+ * @returns {Promise<void>}
+ */
+async function finishOpenDialogs(doc, signal) {
+	for (let attempt = 0; attempt < 8; attempt++) {
+		if (signal?.aborted || openConfirmDialogs(doc).length === 0) {
+			return
+		}
+		await new Promise(resolve => setTimeout(resolve, 40))
+		if (openConfirmDialogs(doc).length === 0) {
+			return
+		}
+		dismissWithEscape(doc)
+	}
 }
 
 /**
@@ -56,18 +234,9 @@ class UIMessage extends UIComponent {
 	 */
 	_dismissStaleOverlays() {
 		const doc = this.root.ownerDocument
-		// Close stale confirmation dialogs
-		const staleDialog = doc.querySelector("[role=dialog]")
-		if (staleDialog) {
-			console.debug("Dismissing stale dialog")
-			const closeBtn = staleDialog.querySelector("button")
-			if (closeBtn) closeBtn.click()
-		}
-		// Close stale dropdown menus by pressing Escape
-		const activeMenu = doc.querySelector("[role=menu], [role=listbox]")
-		if (activeMenu) {
-			console.debug("Dismissing stale menu via Escape")
-			doc.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+		if (doc.querySelector("[role=dialog], [role=menu], [role=listbox]")) {
+			console.debug("Dismissing stale overlay via Escape")
+			dismissWithEscape(doc)
 		}
 	}
 
@@ -82,16 +251,17 @@ class UIMessage extends UIComponent {
 	_findActionButton(scope) {
 		for (const sel of strings.LABEL_PATTERNS) {
 			const el = scope.querySelector(sel)
-			if (el) {
-				// Always resolve to a clickable button container
-				const btn = el.closest("[role=button]") || el.closest("button")
-				if (btn && scope.contains(btn)) return btn
-				// el itself is already a button-like element
-				if (el.tagName === "BUTTON" || el.getAttribute("role") === "button") return el
+			if (!el) {
+				continue
+			}
+			const btn = el.closest("[role=button]") || el.closest("button")
+			if (btn && scope.contains(btn)) {
+				return btn
+			}
+			if (el.tagName === "BUTTON" || el.getAttribute("role") === "button") {
+				return el
 			}
 		}
-
-		// Fallback: any role=button with aria-haspopup=menu inside the message row
 		return scope.querySelector("[role=button][aria-haspopup=menu]")
 	}
 
@@ -101,7 +271,16 @@ class UIMessage extends UIComponent {
 	 */
 	async showActionsMenuButton(abortController) {
 		console.debug("Workflow step 1 : showActionsMenuButton", this.root)
+		await finishOpenDialogs(this.root.ownerDocument, abortController.signal)
+		if (abortController.signal.aborted) {
+			return null
+		}
 		this._dismissStaleOverlays()
+
+		const mounted = this._findActionButton(this.root)
+		if (mounted) {
+			return mounted
+		}
 
 		// Collect all hoverable ancestors from root down to the message bubble.
 		// Instagram React listens at intermediate levels (role=group, flex-end wrapper).
@@ -114,14 +293,14 @@ class UIMessage extends UIComponent {
 			}
 		}
 		collectTargets(this.root, 0)
+		// Hover bubbles, so the row and its innermost element reach every listener between them.
+		const innermost = hoverTargets.findLast(el => (el.textContent || "").trim() !== "") || this.root
 
 		// Try up to 3 times — hover events can be flaky
 		for (let attempt = 0; attempt < 3; attempt++) {
 			if (abortController.signal.aborted) return null
 
-			for (const target of hoverTargets) {
-				dispatchHoverIn(target)
-			}
+			hoverAll(attempt === 0 ? [...new Set([this.root, innermost])] : hoverTargets)
 
 			await new Promise(resolve => setTimeout(resolve, 100))
 
@@ -145,9 +324,7 @@ class UIMessage extends UIComponent {
 		}
 		abortController.signal.addEventListener("abort", abortHandler)
 
-		for (const target of hoverTargets) {
-			dispatchHoverIn(target)
-		}
+		hoverAll(hoverTargets)
 
 		try {
 			const actionButton = await Promise.race([
@@ -228,21 +405,13 @@ class UIMessage extends UIComponent {
 		console.debug("Workflow step 2 : Clicking actionButton and waiting for unsend menu item to appear", actionButton)
 		const waitAbortController = new AbortController()
 		let promiseTimeout
-		let resolveTimeout
 		const abortHandler = () => {
 			waitAbortController.abort("openActionsMenu step was aborted by the parent process")
 			clearTimeout(promiseTimeout)
-			if (resolveTimeout) {
-				resolveTimeout()
-			}
 		}
 		abortController.signal.addEventListener("abort", abortHandler)
 
-		/** Check if text matches any known "Unsend" variant */
-		const isUnsendText = (text) => {
-			const normalized = text.trim().toLocaleLowerCase()
-			return strings.UNSEND_TEXT_VARIANTS.some(v => normalized === v)
-		}
+		const isUnsendText = (text) => strings.matchesUnsendLabel(text)
 
 		try {
 			const unsendButton = await Promise.race([
@@ -250,24 +419,20 @@ class UIMessage extends UIComponent {
 					actionButton,
 					this.root.ownerDocument.body,
 					(mutations) => {
+						const control = findUnsendControl(this.root.ownerDocument)
+						if (control) {
+							return control
+						}
 						if (mutations) {
-							const addedNodes = [...mutations.map(mutation => [...mutation.addedNodes])].flat().filter(node => node.nodeType === 1)
+							const addedNodes = [...mutations.map(mutation => [...mutation.addedNodes])].flat().filter(node => node.nodeType === 1 && !this.root.parentElement?.contains(node))
 							for (const addedNode of addedNodes) {
 								const node = [...addedNode.querySelectorAll("span,div")].find(node => isUnsendText(node.textContent) && node.firstChild?.nodeType === 3)
 								if (node) {
-									console.debug("Workflow step 2 : found unsend node via mutation", node)
 									return node
 								}
 							}
 						}
-						// Fallback: scan the whole document for an unsend menu item already present
-						const allSpans = this.root.ownerDocument.querySelectorAll("[role=menu] span, [role=menu] div, [role=menuitem] span, [role=menuitem] div")
-						for (const span of allSpans) {
-							if (isUnsendText(span.textContent) && span.firstChild?.nodeType === 3) {
-								console.debug("Workflow step 2 : found unsend node via document scan", span)
-								return span
-							}
-						}
+						return null
 					},
 					waitAbortController
 				),
@@ -275,11 +440,10 @@ class UIMessage extends UIComponent {
 					promiseTimeout = setTimeout(() => reject("Timeout openActionsMenu"), 3000)
 				})
 			])
-
 			console.debug("Workflow step 2 : Found unsendButton", unsendButton)
 			return unsendButton
 		} finally {
-			waitAbortController.abort() // Aborting without reason because the reason is the error itself
+			waitAbortController.abort()
 			clearTimeout(promiseTimeout)
 			abortController.signal.removeEventListener("abort", abortHandler)
 		}
@@ -313,7 +477,7 @@ class UIMessage extends UIComponent {
 					actionButton,
 					this.root.ownerDocument.body,
 					() => this.root.ownerDocument.body.contains(actionsMenuElement) === false,
-					abortController
+					waitAbortController
 				),
 				new Promise((resolve, reject) => {
 					promiseTimeout = setTimeout(() => reject("Timeout closeActionsMenu"), 500)
@@ -334,14 +498,52 @@ class UIMessage extends UIComponent {
 	 * @param {AbortController} abortController
 	 * @returns {Promise<HTMLButtonElement>|Promise<Error>}
 	 */
-	openConfirmUnsendModal(unsendButton, abortController) {
+	async openConfirmUnsendModal(unsendButton, abortController) {
 		console.debug("Workflow step 3 : Clicking unsendButton and waiting for dialog to appear...")
-		return this.clickElementAndWaitFor(
-			unsendButton,
-			this.root.ownerDocument.body,
-			() => this.root.ownerDocument.querySelector("[role=dialog] button"),
-			abortController
-		)
+		const doc = this.root.ownerDocument
+		const before = new Set(doc.querySelectorAll("[role=dialog]"))
+		if (!isAllowlisted(unsendButton, strings.matchesUnsendLabel)) {
+			console.debug("Workflow step 3 : unsend control is not allowlisted")
+			return null
+		}
+		const pending = findUnsendConfirm(doc, unsendButton)
+		const pendingDialog = pending?.closest("[role=dialog]")
+		if (pending && isConfirmModal(pendingDialog)) {
+			console.debug("Workflow step 3 : confirm already open, finishing it")
+			return pending
+		}
+		pressOwnControl(unsendButton)
+		const immediate = findUnsendConfirm(doc, unsendButton)
+		if (immediate) {
+			return immediate
+		}
+		const appeared = [...doc.querySelectorAll("[role=dialog]")].filter(dialog => !before.has(dialog) && !dialog.closest("#idmu-root"))
+		if (appeared.some(dialog => dialog.querySelector("button, [role=button]"))) {
+			console.debug("Workflow step 3 : dialog has no Unsend confirm")
+			return null
+		}
+		const waitAbortController = new AbortController()
+		let promiseTimeout
+		const abortHandler = () => {
+			waitAbortController.abort("openConfirmUnsendModal step was aborted by the parent process")
+			clearTimeout(promiseTimeout)
+		}
+		abortController.signal.addEventListener("abort", abortHandler)
+		try {
+			return await Promise.race([
+				this.waitForElement(doc.body, () => findUnsendConfirm(doc, unsendButton), waitAbortController),
+				new Promise((resolve, reject) => {
+					promiseTimeout = setTimeout(() => reject("Timeout openConfirmUnsendModal"), 3000)
+				}),
+			])
+		} catch (error) {
+			console.debug(error)
+			return findUnsendConfirm(doc, unsendButton)
+		} finally {
+			waitAbortController.abort()
+			clearTimeout(promiseTimeout)
+			abortController.signal.removeEventListener("abort", abortHandler)
+		}
 	}
 
 	/**
@@ -353,12 +555,29 @@ class UIMessage extends UIComponent {
 	 */
 	async confirmUnsend(dialogButton, abortController) {
 		console.debug("Workflow final step : confirmUnsend", dialogButton)
-		await this.clickElementAndWaitFor(
-			dialogButton,
-			this.root.ownerDocument.body,
-			() => this.root.ownerDocument.querySelector("[role=dialog] button") === null,
-			abortController
-		)
+		if (!isUnsendConfirm(dialogButton)) {
+			throw new Error("Confirm control is not allowlisted")
+		}
+		const doc = this.root.ownerDocument
+		const signal = abortController.signal
+		const before = rowBody(this.root)
+		// Closing the menu takes the hover button and its hidden label away. That is not an unsend,
+		// so compare the message itself. A row that now shows another message was recycled after this one went.
+		const cleared = () => {
+			if (isRowCleared(this.root)) {
+				return true
+			}
+			const now = rowBody(this.root)
+			return now.text !== before.text || now.media.length !== before.media.length
+		}
+		// One press on this button. Do not open or confirm another dialog from here.
+		pressOwnControl(dialogButton)
+		for (let waited = 0; waited < CONFIRM_TIMEOUT_MS && !signal.aborted && !cleared(); waited += CONFIRM_POLL_MS) {
+			await new Promise(resolve => setTimeout(resolve, CONFIRM_POLL_MS))
+		}
+		const done = cleared()
+		await finishOpenDialogs(doc, signal)
+		return done
 	}
 
 }

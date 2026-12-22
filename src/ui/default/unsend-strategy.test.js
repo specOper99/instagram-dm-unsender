@@ -29,6 +29,7 @@ test("DefaultStrategy stop", t => {
 })
 
 test("DefaultStrategy", async t => {
+	t.timeout(25000)
 	const strategy = new DefaultStrategy(t.context.idmu)
 	await strategy.run(1)
 	t.pass()
@@ -51,9 +52,11 @@ test("DefaultStrategy reset", t => {
 })
 
 test("DefaultStrategy clears stale ignore markers on run", async t => {
+	t.timeout(25000)
 	// Add elements with data-idmu-ignore — they should be cleared when run() starts
 	const el1 = t.context.document.createElement("div")
 	el1.setAttribute("data-idmu-ignore", "")
+	el1.setAttribute("data-idmu-tries", "3")
 	t.context.document.body.appendChild(el1)
 	const el2 = t.context.document.createElement("div")
 	el2.setAttribute("data-idmu-ignore", "")
@@ -63,7 +66,32 @@ test("DefaultStrategy clears stale ignore markers on run", async t => {
 	const strategy = new DefaultStrategy(t.context.idmu)
 	await strategy.run()
 	t.is(el1.hasAttribute("data-idmu-ignore"), false)
+	t.is(el1.hasAttribute("data-idmu-tries"), false)
 	t.is(el2.hasAttribute("data-idmu-ignore"), false)
+})
+
+test("DefaultStrategy stop puts their messages back", t => {
+	const row = t.context.document.createElement("div")
+	row.setAttribute("data-idmu-hidden-incoming", "")
+	row.style.display = "none"
+	t.context.document.body.append(row)
+	const strategy = new DefaultStrategy(t.context.idmu)
+	strategy._running = true
+	strategy._abortController = new t.context.window.AbortController()
+	strategy.stop()
+	t.false(row.hasAttribute("data-idmu-hidden-incoming"))
+	t.is(row.style.display, "")
+})
+
+test("DefaultStrategy run puts their messages back", async t => {
+	t.timeout(25000)
+	const row = t.context.document.createElement("div")
+	row.setAttribute("data-idmu-hidden-incoming", "")
+	row.style.display = "none"
+	t.context.document.body.append(row)
+	const strategy = new DefaultStrategy(t.context.idmu)
+	await strategy.run()
+	t.false(row.hasAttribute("data-idmu-hidden-incoming"))
 })
 
 test("DefaultStrategy constructor initializes all fields", t => {

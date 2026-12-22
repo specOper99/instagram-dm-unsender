@@ -19,7 +19,9 @@ export function applyButtonStyle(buttonElement, styleName) {
 	buttonElement.style.fontWeight = "bold"
 	buttonElement.style.cursor = "pointer"
 	buttonElement.style.lineHeight = "var(--system-14-line-height)"
+	// Solid fallback stays if Instagram no longer defines --ig-primary-button.
+	buttonElement.style.backgroundColor = "#4A5DF9"
 	if(styleName) {
-		buttonElement.style.backgroundColor = `rgb(var(--ig-${styleName}-button))`
+		buttonElement.style.backgroundColor = `rgb(var(--ig-${styleName}-button, 74, 93, 249))`
 	}
 }

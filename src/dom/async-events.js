@@ -22,6 +22,11 @@
  */
 export function waitForElement(target, getElement, abortController) {
 	return new Promise((resolve, reject) => {
+		// An aborted signal never fires again, so an observer started now would watch the page forever.
+		if (abortController.signal.aborted) {
+			reject(new Error(`waitForElement aborted: ${abortController.signal.reason}`))
+			return
+		}
 		let mutationObserver
 		const abortHandler = () => {
 			if(mutationObserver) {
@@ -67,5 +72,11 @@ export function waitForElement(target, getElement, abortController) {
 export function clickElementAndWaitFor(clickTarget, target, getElement, abortController) {
 	const promise = waitForElement(target, getElement, abortController)
 	clickTarget.click()
-	return getElement() || promise
+	const element = getElement()
+	if (element) {
+		// The caller aborts once it has its answer. Nobody is left to hear this promise reject.
+		promise.catch(() => {})
+		return element
+	}
+	return promise
 }

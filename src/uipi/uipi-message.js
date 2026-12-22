@@ -2,8 +2,17 @@
 
 /* eslint-disable-next-line no-unused-vars */
 import UIMessage from "../ui/default/ui-message.js"
+import { isRowCleared, stampRowMarker } from "../ui/default/dom-lookup.js"
 
-class FailedWorkflowException extends Error {}
+class FailedWorkflowException extends Error {
+
+	constructor(message, cause) {
+		super(message)
+		this.name = "FailedWorkflowException"
+		this.cause = cause
+	}
+
+}
 
 class UIPIMessage {
 
@@ -16,7 +25,7 @@ class UIPIMessage {
 
 	/**
 	 * @param {AbortController} abortController
-	 * @returns {Promise<boolean>}
+	 * @returns {Promise<boolean|"refused">}
 	 */
 	async unsend(abortController) {
 		console.debug("UIPIMessage unsend")
@@ -24,15 +33,36 @@ class UIPIMessage {
 		let unsendButton
 		try {
 			actionButton = await this.uiMessage.showActionsMenuButton(abortController)
+			if (!actionButton) {
+				return false
+			}
 			unsendButton = await this.uiMessage.openActionsMenu(actionButton, abortController)
 			console.debug("unsendButton", unsendButton)
+			if (!unsendButton) {
+				return false
+			}
 			const dialogButton = await this.uiMessage.openConfirmUnsendModal(unsendButton, abortController)
-			await this.uiMessage.confirmUnsend(dialogButton, abortController)
-			this.uiMessage.root.setAttribute("data-idmu-unsent", "")
+			if (!dialogButton) {
+				return false
+			}
+			const confirmed = await this.uiMessage.confirmUnsend(dialogButton, abortController)
+			if (!confirmed) {
+				return "refused"
+			}
+			if (isRowCleared(this.uiMessage.root)) {
+				this.uiMessage.root.setAttribute("data-idmu-unsent", "")
+				stampRowMarker(this.uiMessage.root)
+			} else {
+				// The row already shows another message, which still has to be handled.
+				this.uiMessage.root.removeAttribute("data-idmu-ignore")
+			}
 			return true
 		} catch(ex) {
-			console.error(ex)
+			if (!abortController.signal.aborted) {
+				console.error(ex)
+			}
 			this.uiMessage.root.setAttribute("data-idmu-ignore", "")
+			stampRowMarker(this.uiMessage.root)
 			// Dismiss any open overlay so the next message starts clean
 			try {
 				const doc = this.uiMessage.root.ownerDocument
