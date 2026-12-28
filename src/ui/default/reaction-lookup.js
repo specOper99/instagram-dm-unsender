@@ -538,7 +538,7 @@ export async function removeOwnReaction(row, window, signal) {
 		if (await waitUntilCleared(cleared, 900)) {
 			return "removed"
 		}
-		if (mayRetry && confirm.isConnected) {
+		if (mayRetry && confirm.isConnected && !signal?.aborted) {
 			// The entry is still open, so that press did nothing.
 			pressIdentified(confirm, true)
 		}

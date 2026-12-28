@@ -59,7 +59,7 @@ test("userscript osd unsend button", async t => {
 	stop.click()
 	t.true(ui._strategy._abortController.signal.aborted)
 	t.is(button.textContent, "Pause")
-	t.is(overlayElement.style.display, "")
+	t.is(overlayElement.style.display, "none")
 	release()
 	await new Promise(resolve => setTimeout(resolve, 0))
 	t.is(button.textContent, "Start")
@@ -164,18 +164,106 @@ test("userscript allows scripted Escape while unsending", t => {
 	t.false(event.defaultPrevented)
 })
 
-test("userscript blocks other keyboard input while unsending", t => {
-	const ui = OSD.render(t.context.window)
-	mock.method(ui._strategy, "isRunning", () => true)
-	ui._strategy._abortController = new t.context.window.AbortController()
-	const event = new t.context.window.KeyboardEvent("keydown", {
-		key: "a",
-		bubbles: true,
-		cancelable: true,
-	})
+/**
+ * A run that waits at a gate, like the real ones do between two messages.
+ */
+function gatedRun(t, ui) {
+	const run = { steps: 0 }
+	ui._strategy.run = async function() {
+		this._running = true
+		this._abortController = new t.context.window.AbortController()
+		await new Promise(resolve => {
+			run.finishStep = resolve
+		})
+		await ui._hold.gate(this._abortController.signal)
+		run.steps += 1
+		await new Promise(resolve => {
+			run.end = resolve
+		})
+		this._running = false
+	}
+	return run
+}
 
+function isTypingBlocked(t) {
+	const event = new t.context.window.KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true })
 	t.context.document.dispatchEvent(event)
-	t.true(event.defaultPrevented)
+	return event.defaultPrevented
+}
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+
+test("userscript gives the page back once a pause has taken effect", async t => {
+	const ui = OSD.render(t.context.window)
+	const run = gatedRun(t, ui)
+	const cover = t.context.document.querySelector("#idmu-overlay")
+	const status = t.context.document.querySelector("#idmu-status")
+	const button = t.context.document.querySelector("#idmu-start")
+	button.click()
+	t.true(isTypingBlocked(t))
+	button.click()
+	t.true(isTypingBlocked(t), "the current message is not finished yet")
+	t.is(cover.style.display, "")
+	run.finishStep()
+	await settle()
+	t.regex(status.textContent, /^Paused/)
+	t.is(cover.style.display, "none")
+	t.false(isTypingBlocked(t))
+	t.is(run.steps, 0)
+	button.click()
+	t.is(cover.style.display, "")
+	t.true(isTypingBlocked(t))
+	await settle()
+	t.is(run.steps, 1)
+	run.end()
+	await settle()
+	t.is(cover.style.display, "none")
+	t.false(isTypingBlocked(t))
+})
+
+test("userscript gives the page back at once when stopped", async t => {
+	const ui = OSD.render(t.context.window)
+	const run = gatedRun(t, ui)
+	t.context.document.querySelector("#idmu-start").click()
+	t.true(isTypingBlocked(t))
+	t.context.document.querySelector("#idmu-stop").click()
+	t.is(t.context.document.querySelector("#idmu-overlay").style.display, "none")
+	t.false(isTypingBlocked(t))
+	run.finishStep()
+	await settle()
+	run.end()
+})
+
+test("userscript gives the page back when a run fails", async t => {
+	const ui = OSD.render(t.context.window)
+	ui._strategy.run = () => Promise.reject(new Error("broken"))
+	t.context.document.querySelector("#idmu-start").click()
+	await settle()
+	t.is(t.context.document.querySelector("#idmu-overlay").style.display, "none")
+	t.false(isTypingBlocked(t))
+})
+
+test("userscript does not resume into an unsend window that someone opened", async t => {
+	const ui = OSD.render(t.context.window)
+	const run = gatedRun(t, ui)
+	const button = t.context.document.querySelector("#idmu-start")
+	button.click()
+	button.click()
+	run.finishStep()
+	await settle()
+	const dialog = t.context.document.createElement("div")
+	dialog.setAttribute("role", "dialog")
+	dialog.innerHTML = "<button>Unsend</button><button>Cancel</button>"
+	t.context.document.body.append(dialog)
+	button.click()
+	t.is(button.textContent, "Resume")
+	t.true(ui._hold.isPaused())
+	dialog.remove()
+	button.click()
+	t.is(button.textContent, "Pause")
+	t.false(ui._hold.isPaused())
+	await settle()
+	run.end()
 })
 
 test("userscript hides the unsender outside a thread", t => {

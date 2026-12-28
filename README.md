@@ -20,7 +20,7 @@ The userscript allows a user to batch unsend DMs in a thread on the web version 
 - **Remove your reactions** from the other person's messages, on its own or in the same run.
 - **Choose what goes** with filters: a date range (or a preset such as the last 7 days), words to look for, words to protect, text or media only, how many of the newest to keep, and how many to unsend before stopping.
 - **Hide their messages** while you work, so only yours stay on screen.
-- **Pause, resume, skip, or stop** at any point, and set the speed.
+- **Pause, resume, skip, or stop** at any point, and set the speed. While paused or stopped, the chat is yours to use.
 - **Stay light in long chats.** Only the messages on or near the screen are looked at.
 - **Back off** when Instagram refuses, and stop after several refusals in a row.
 

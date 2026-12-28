@@ -148,9 +148,10 @@ export function confirmWaitMs(level) {
 /**
  * Shared pause switch. A paused run keeps its place. Stop still aborts it.
  *
+ * @param {function(): void} [onPark] The run has reached a gate and does nothing until it is resumed. Called on every gate.
  * @returns {{ isPaused: () => boolean, pause: () => void, resume: () => void, gate: (signal?: AbortSignal) => Promise<void> }}
  */
-export function createHold() {
+export function createHold(onPark = () => {}) {
 	let paused = false
 	const waiters = new Set()
 	return {
@@ -171,6 +172,7 @@ export function createHold() {
 			if (!paused || signal?.aborted) {
 				return Promise.resolve()
 			}
+			onPark()
 			return new Promise(resolve => {
 				const wake = () => {
 					if (signal) {

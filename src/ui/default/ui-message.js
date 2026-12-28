@@ -187,6 +187,14 @@ function openConfirmDialogs(doc) {
 }
 
 /**
+ * @param {Document} doc
+ * @returns {boolean} True when "Unsend?" is on screen
+ */
+export function hasOpenConfirm(doc) {
+	return openConfirmDialogs(doc).length > 0
+}
+
+/**
  * Let the current confirm close. Escape only if it is still up, so the next message does not open a second one.
  *
  * @param {Document} doc
