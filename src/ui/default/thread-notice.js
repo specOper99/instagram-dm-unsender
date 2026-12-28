@@ -1,4 +1,4 @@
-/** @module thread-notice Lines Instagram writes in the chat by itself: calls, screenshots, and the like */
+/** @module thread-notice Lines Instagram writes in the chat by itself: calls, screenshots, emoji pong scores, and the like */
 
 import { parseDateHeading } from "./message-time.js"
 import { hasOwnBubble, textBox } from "./row-content.js"
@@ -49,17 +49,20 @@ export function isNotice(row) {
 }
 
 /**
- * Any short centred line that is not a date, whatever its language. Used only when the chat refuses to scroll past it.
+ * Any short centred line that is not a date, whatever its language, and a notice drawn as a card on their side. Used only when the chat refuses to scroll past it.
  *
  * @param {Element} row
  * @returns {boolean}
  */
-export function isCentredLine(row) {
+export function isPassable(row) {
 	const text = lineOf(row)
+	if (text.length <= LINE_MAX && isNoticeText(text)) {
+		return !hasOwnBubble(row, row.ownerDocument.defaultView)
+	}
 	if (!text || text.length > LINE_MAX || row.querySelector("img, video, audio, canvas, time")) {
 		return false
 	}
-	if (!isNoticeText(text) && (parseDateHeading(text) || /\d{1,2}:\d{2}|\b(?:19|20)\d{2}\b/.test(text))) {
+	if (parseDateHeading(text) || /\d{1,2}:\d{2}|\b(?:19|20)\d{2}\b/.test(text)) {
 		return false
 	}
 	return isCentred(row) === true && !hasOwnBubble(row, row.ownerDocument.defaultView)

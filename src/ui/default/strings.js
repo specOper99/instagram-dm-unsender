@@ -74,11 +74,13 @@ const NOTICE_PATTERNS = [
 	/^.{1,60}? (?:took|captured) a (?:screenshot|screen ?recording)(?: of .{1,60})?[.]?$/i,
 	/^.{1,60}? (?:screen[- ]?recorded|recorded the screen)(?: .{1,40})?[.]?$/i,
 	/^.{1,60}? (?:turned (?:on|off) (?:vanish mode|disappearing messages)|changed the (?:theme|chat theme|group photo|quick reaction)|named the group|set (?:the|your|his|her|their|own) .{0,40}nickname)(?: .{1,60})?[.]?$/i,
+	// The wording is not documented, so any line that names the game counts. The caller checks that nobody typed it.
+	/^.{0,80}\bemoji[- ]?pong\b.{0,80}$/i,
 	/^.{0,60}(?:بدأت? مكالمة|بدأ مكالمة|انتهت (?:ال)?مكالمة|(?:ال)?مكالمة .{0,12}(?:انتهت|فائتة)|لقطة (?:ل)?(?:ال)?شاشة).{0,40}$/u,
 ]
 
 /**
- * A call that started or ended, a screenshot, a theme change.
+ * A call that started or ended, a screenshot, a theme change, an emoji pong score.
  *
  * @param {string} text
  * @returns {boolean}

@@ -3,7 +3,7 @@
 import { getMessagesInnerContainer, isThreadReversed, rowMarkerSignature, rowsNearScreen, rowsOnScreen } from "./dom-lookup.js"
 import { waitFor } from "./pace.js"
 import { isDenied, pressAllowlisted } from "./safe-press.js"
-import { isCentredLine, isNotice } from "./thread-notice.js"
+import { isPassable, isNotice } from "./thread-notice.js"
 
 const SCROLL_BOTTOM_LABEL = /scroll to (the )?(bottom|latest|newest|most recent)|go to (the )?(latest|newest|bottom)|most recent message|new messages/i
 const EDGE_GAP = 48
@@ -213,7 +213,7 @@ export function collapseUnavailableCards(root, stuck = false) {
 	}
 	const near = rowsNearScreen(root, view)
 	const cards = near.filter(row => !row.hasAttribute("data-idmu-collapsed-unavailable")
-		&& (isUnavailableShare(row) || isNotice(row) || (stuck && isCentredLine(row))))
+		&& (isUnavailableShare(row) || isNotice(row) || (stuck && isPassable(row))))
 	if (cards.length === 0) {
 		return 0
 	}

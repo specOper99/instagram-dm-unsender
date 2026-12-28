@@ -18,6 +18,8 @@ const NOTICES = [
 	"Ada changed the theme to Love",
 	"You turned on vanish mode",
 	"بدأت مكالمة صوتية",
+	"Ada played emoji pong",
+	"You scored 12 in Emoji Pong 🏓",
 ]
 const MESSAGES = [
 	"call me when the audio call ended and you are free",
@@ -94,6 +96,13 @@ test("a notice you typed yourself is a message", t => {
 	t.false(isNotice(own))
 	own.firstChild.style.justifyContent = "center"
 	t.true(isNotice(own))
+})
+
+test("a message about emoji pong is unsent like any other", t => {
+	const own = t.context.document.createElement("div")
+	own.innerHTML = "<div style='justify-content: flex-end'><span>want to play emoji pong?</span></div>"
+	t.context.document.body.append(own)
+	t.false(isNotice(own))
 })
 
 test("a notice with a clock is not a date separator", t => {
