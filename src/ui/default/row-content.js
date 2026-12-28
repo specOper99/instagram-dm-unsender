@@ -161,6 +161,32 @@ export function messageKind(row) {
 }
 
 /**
+ * Where the words themselves are. The boxes around them are often as wide as the pane.
+ *
+ * @param {Element} element
+ * @returns {{ left: number, right: number, width: number }|null} Null when the page has no layout to measure
+ */
+export function textBox(element) {
+	const doc = element.ownerDocument
+	const walker = doc.createTreeWalker(element, 4)
+	const range = doc.createRange()
+	let left = Infinity
+	let right = -Infinity
+	while (walker.nextNode()) {
+		if (!walker.currentNode.data.trim() || walker.currentNode.parentElement.closest("svg")) {
+			continue
+		}
+		range.selectNodeContents(walker.currentNode)
+		const rect = typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect() : null
+		if (rect?.width) {
+			left = Math.min(left, rect.left)
+			right = Math.max(right, rect.right)
+		}
+	}
+	return right > left ? { left, right, width: right - left } : null
+}
+
+/**
  * Key React gave this row. A row that is unmounted and mounted again keeps it.
  *
  * @param {Element} row

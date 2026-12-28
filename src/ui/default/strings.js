@@ -1,6 +1,7 @@
 export {
 	UNSEND_TEXT_VARIANTS,
 	LABEL_PATTERNS,
+	isNoticeText,
 	matchesUnsendLabel
 }
 
@@ -63,3 +64,26 @@ const LABEL_PATTERNS = [
 	"[aria-label*='opciones']",
 ]
 
+const CALL = "(?:(?:audio|video|voice|group) )*(?:call|video chat|audio chat)"
+const CALL_TAIL = "(?:[\\s.,·•]*(?:call (?:back|again)|\\d{1,2}:\\d{2}(?::\\d{2})?(?: ?[ap]m)?|\\d+ ?(?:s|m|h|secs?|mins?|hours?|seconds?|minutes?)))*[.]?"
+
+/** Lines Instagram adds to a chat by itself. The whole line has to match, so a sentence about a call does not. */
+const NOTICE_PATTERNS = [
+	new RegExp(`^.{1,60}? (?:started|missed|joined|left|ended|declined) (?:an?|the|your) ${CALL}${CALL_TAIL}$`, "i"),
+	new RegExp(`^(?:missed ${CALL}|${CALL} (?:started|ended|missed|declined)|(?:(?:audio|video|voice|group) )+call)(?: from .{1,60}?)?${CALL_TAIL}$`, "i"),
+	/^.{1,60}? (?:took|captured) a (?:screenshot|screen ?recording)(?: of .{1,60})?[.]?$/i,
+	/^.{1,60}? (?:screen[- ]?recorded|recorded the screen)(?: .{1,40})?[.]?$/i,
+	/^.{1,60}? (?:turned (?:on|off) (?:vanish mode|disappearing messages)|changed the (?:theme|chat theme|group photo|quick reaction)|named the group|set (?:the|your|his|her|their|own) .{0,40}nickname)(?: .{1,60})?[.]?$/i,
+	/^.{0,60}(?:بدأت? مكالمة|بدأ مكالمة|انتهت (?:ال)?مكالمة|(?:ال)?مكالمة .{0,12}(?:انتهت|فائتة)|لقطة (?:ل)?(?:ال)?شاشة).{0,40}$/u,
+]
+
+/**
+ * A call that started or ended, a screenshot, a theme change.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isNoticeText(text) {
+	const line = String(text || "").replace(/\s+/g, " ").trim()
+	return NOTICE_PATTERNS.some(pattern => pattern.test(line))
+}

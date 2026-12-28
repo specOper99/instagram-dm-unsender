@@ -48,6 +48,8 @@ The status line counts what happened:
 - **kept**: a filter protected it.
 - **not yours**: the reaction belongs to someone else.
 
+During a run, lines that Instagram adds by itself, such as "Audio call ended" or "Ada took a screenshot", are hidden on your screen, because they can stop the chat from scrolling. They come back when the run ends. If the chat still jumps back, the status line says that older messages were not reached.
+
 ## Choose what gets unsent
 
 Open **Filters** in the menu. With no filter on, a run unsends every message you sent in the chat. When several are on, a message has to pass all of them.

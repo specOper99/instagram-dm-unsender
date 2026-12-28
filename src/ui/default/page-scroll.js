@@ -1,8 +1,9 @@
 /** @module page-scroll Move one viewport toward older messages */
 
-import { getMessagesInnerContainer, isThreadReversed, rowsNearScreen } from "./dom-lookup.js"
+import { getMessagesInnerContainer, isThreadReversed, rowMarkerSignature, rowsNearScreen, rowsOnScreen } from "./dom-lookup.js"
 import { waitFor } from "./pace.js"
 import { isDenied, pressAllowlisted } from "./safe-press.js"
+import { isCentredLine, isNotice } from "./thread-notice.js"
 
 const SCROLL_BOTTOM_LABEL = /scroll to (the )?(bottom|latest|newest|most recent)|go to (the )?(latest|newest|bottom)|most recent message|new messages/i
 const EDGE_GAP = 48
@@ -164,37 +165,77 @@ export function isUnavailableShare(row) {
 }
 
 /**
- * Take those cards out of layout for the rest of the run so scrolling can pass them.
+ * Put a collapsed row back.
+ *
+ * @param {Element} row
+ */
+function restoreRow(row) {
+	row.style.removeProperty("display")
+	const previous = row.getAttribute("data-idmu-unavailable-display")
+	if (previous) {
+		row.style.display = previous
+	}
+	row.removeAttribute("data-idmu-collapsed-unavailable")
+	row.removeAttribute("data-idmu-unavailable-display")
+}
+
+/**
+ * Row that keeps its place while others collapse: the oldest one on screen that stays, else the nearest newer one.
+ * What lies past it has not been looked at yet, so it must not slide away.
  *
  * @param {Element} root
+ * @param {Window} window
+ * @param {Element[]} near Newest first
+ * @param {Set<Element>} leaving
+ * @returns {Element|undefined}
+ */
+function rowToHold(root, window, near, leaving) {
+	const oldest = rowsOnScreen(root, window).at(-1)
+	const seen = oldest ? near.slice(0, near.indexOf(oldest) + 1) : near
+	return seen.reverse().find(row => !leaving.has(row))
+}
+
+/**
+ * Take deleted shares and Instagram's own notices (calls, screenshots) out of layout for the rest of the run,
+ * so scrolling can pass them. Their text stays in the page.
+ *
+ * @param {Element} root
+ * @param {boolean} [stuck=false] The chat refuses to scroll on, so take out every centred line that is not a date
  * @returns {number}
  */
-export function collapseUnavailableCards(root) {
-	let collapsed = 0
-	const cards = rowsNearScreen(root, root.ownerDocument.defaultView)
-		.filter(row => !row.hasAttribute("data-idmu-collapsed-unavailable") && isUnavailableShare(row))
+export function collapseUnavailableCards(root, stuck = false) {
+	const view = root.ownerDocument.defaultView
+	for (const row of root.querySelectorAll("[data-idmu-collapsed-unavailable]")) {
+		// Instagram can put a message in a row that held a notice.
+		if (row.getAttribute("data-idmu-collapsed-unavailable") !== rowMarkerSignature(row)) {
+			restoreRow(row)
+		}
+	}
+	const near = rowsNearScreen(root, view)
+	const cards = near.filter(row => !row.hasAttribute("data-idmu-collapsed-unavailable")
+		&& (isUnavailableShare(row) || isNotice(row) || (stuck && isCentredLine(row))))
+	if (cards.length === 0) {
+		return 0
+	}
+	const held = rowToHold(root, view, near, new Set(cards))
+	const before = held?.getBoundingClientRect().top
 	for (const row of cards) {
-		row.setAttribute("data-idmu-collapsed-unavailable", "")
+		row.setAttribute("data-idmu-collapsed-unavailable", rowMarkerSignature(row))
 		row.setAttribute("data-idmu-unavailable-display", row.style.display || "")
 		row.style.setProperty("display", "none", "important")
-		collapsed++
 	}
-	return collapsed
+	const moved = held ? held.getBoundingClientRect().top - before : 0
+	if (Math.abs(moved) > 1) {
+		root.scrollTop += moved
+	}
+	return cards.length
 }
 
 /**
  * @param {Window} window
  */
 export function restoreCollapsedUnavailable(window) {
-	for (const row of window.document.querySelectorAll("[data-idmu-collapsed-unavailable]")) {
-		row.style.removeProperty("display")
-		const previous = row.getAttribute("data-idmu-unavailable-display")
-		if (previous) {
-			row.style.display = previous
-		}
-		row.removeAttribute("data-idmu-collapsed-unavailable")
-		row.removeAttribute("data-idmu-unavailable-display")
-	}
+	window.document.querySelectorAll("[data-idmu-collapsed-unavailable]").forEach(restoreRow)
 }
 
 /**
@@ -248,9 +289,10 @@ export async function advanceOlder(root, window, signal, hold) {
  *
  * @param {Element} root
  * @param {Window} window
+ * @param {number} [share=1] Part of the usual step to take
  * @returns {boolean}
  */
-export function scrollOnePageOlder(root, window) {
+export function scrollOnePageOlder(root, window, share = 1) {
 	const { top } = scrollMetrics(root, window)
 	const current = Number.isFinite(root.scrollTop) ? root.scrollTop : 0
 	const room = Math.abs(current - top)
@@ -271,7 +313,7 @@ export function scrollOnePageOlder(root, window) {
 		return false
 	}
 	const towardOlder = current > top ? -1 : 1
-	const next = current + towardOlder * step
+	const next = current + towardOlder * Math.max(24, Math.round(step * share))
 	if (Math.abs(next - top) < 2 || Math.abs(next - current) <= 2) {
 		return false
 	}
@@ -329,24 +371,41 @@ function gainedRows(root, before) {
 	return now.count > before.count || now.height > before.height + 20 || now.first !== before.first || now.last !== before.last
 }
 
+// A second full step gives an animation time to end. A short one can slip in under whatever pushes back.
+const STEP_SHARES = [1, 1, 0.25]
+
 /**
  * One step toward older messages after the current viewport has been handled.
  * Only at the older edge is the next page of history asked for.
+ *
+ * Instagram can throw the view back when some rows come into sight. That is not the end of the chat, and
+ * jumping to the older edge from there would pass over messages nobody has looked at.
  *
  * @param {Element} root
  * @param {Window} window
  * @param {AbortSignal} [signal]
  * @param {{ isPaused: () => boolean, gate: (signal?: AbortSignal) => Promise<void> }} [hold]
- * @returns {Promise<"scrolled"|"fetched"|"done"|"stalled"|"aborted">}
+ * @returns {Promise<"scrolled"|"fetched"|"done"|"stalled"|"pushed"|"aborted">} Pushed: older messages are there, but the chat keeps jumping back
  */
 export async function loadNextPage(root, window, signal, hold) {
 	if (signal?.aborted) {
 		return "aborted"
 	}
-	collapseUnavailableCards(root)
-	const beforeTop = Number.isFinite(root.scrollTop) ? root.scrollTop : 0
-	const before = mountedState(root)
-	if (scrollOnePageOlder(root, window)) {
+	if (collapseUnavailableCards(root) > 0) {
+		// Rows moved up into the space. Look at them before going on.
+		return "scrolled"
+	}
+	const start = Number.isFinite(root.scrollTop) ? root.scrollTop : 0
+	const height = root.scrollHeight
+	let pushed = false
+	for (const share of STEP_SHARES) {
+		const beforeTop = Number.isFinite(root.scrollTop) ? root.scrollTop : 0
+		const before = mountedState(root)
+		const room = Math.abs(beforeTop - scrollMetrics(root, window).top)
+		// Thrown back within the same step looks like no step at all, but there is still a long way to go.
+		if (!scrollOnePageOlder(root, window, share) && room <= Math.max(EDGE_GAP, root.clientHeight * 0.9)) {
+			break
+		}
 		await waitFor(160, signal, hold)
 		if (signal?.aborted) {
 			return "aborted"
@@ -354,8 +413,18 @@ export async function loadNextPage(root, window, signal, hold) {
 		if (scrollHeldOlder(root, window, beforeTop) || gainedRows(root, before)) {
 			return "scrolled"
 		}
+		pushed = true
+		if (collapseUnavailableCards(root, true) > 0) {
+			return "scrolled"
+		}
 	}
-	return fetchOlderPage(root, window, signal, hold)
+	const page = await fetchOlderPage(root, window, signal, hold)
+	if (!pushed || page === "aborted") {
+		return page
+	}
+	// More history can move whatever pushes back, but carry on from here, not from the older edge.
+	root.scrollTop = scrollMetrics(root, window).reversed ? start : start + root.scrollHeight - height
+	return page === "done" ? "pushed" : page
 }
 
 const FETCH_POLL_MS = 100
@@ -371,7 +440,7 @@ const FETCH_LOADING_MS = 20000
  * @param {Window} window
  * @param {AbortSignal} [signal]
  * @param {{ isPaused: () => boolean, gate: (signal?: AbortSignal) => Promise<void> }} [hold]
- * @returns {Promise<"fetched"|"done"|"stalled"|"aborted">}
+ * @returns {Promise<"fetched"|"scrolled"|"done"|"stalled"|"aborted">}
  */
 async function fetchOlderPage(root, window, signal, hold) {
 	const before = mountedState(root)
@@ -398,6 +467,11 @@ async function fetchOlderPage(root, window, signal, hold) {
 				root.scrollTop = added
 			}
 			return signal?.aborted ? "aborted" : "fetched"
+		}
+		// Pushed off the edge, so Instagram never sees it and never fetches.
+		const { top } = scrollMetrics(root, window)
+		if (Math.abs(root.scrollTop - top) > EDGE_GAP && collapseUnavailableCards(root, true) > 0) {
+			return "scrolled"
 		}
 	}
 	return hasThreadLoader(root) ? "stalled" : "done"
