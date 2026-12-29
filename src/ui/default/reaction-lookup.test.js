@@ -272,3 +272,21 @@ test("a message with the same words is never pressed", async t => {
 	t.context.mountElement.append(row)
 	t.is(await removeOwnReaction(row, t.context.window), "missed")
 })
+
+for (const button of [
+	`<div role="button"><span style="font-size: 40px">${HEART}</span></div>`,
+	`<div role="button" aria-label="Play emoji pong">${HEART}</div>`,
+]) {
+	test(`an emoji message that starts a game is not a badge: ${button}`, async t => {
+		const row = t.context.document.createElement("div")
+		row.innerHTML = button
+		row.firstChild.addEventListener("click", () => t.fail("started the game"))
+		t.context.mountElement.append(row)
+		t.is(await removeOwnReaction(row, t.context.window), "none")
+		// The badge on that message still works.
+		row.insertAdjacentHTML("beforeend", `<div role="button" class="chip">${HEART}</div>`)
+		const chip = row.querySelector(".chip")
+		chip.addEventListener("click", () => chip.remove())
+		t.is(await removeOwnReaction(row, t.context.window), "removed")
+	})
+}

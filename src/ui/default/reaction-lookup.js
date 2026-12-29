@@ -1,7 +1,7 @@
 /** @module reaction-lookup Find and clear the viewer's reaction on someone else's message */
 
 import { getMessagesInnerContainer, isSentByCurrentUser, releaseStaleRowMarkers, rowsOnScreen } from "./dom-lookup.js"
-import { hasOwnBubble, isEmojiOnly, showsOnlyEmoji } from "./row-content.js"
+import { hasOwnBubble, isEmojiMessage, isEmojiOnly, showsOnlyEmoji } from "./row-content.js"
 import { pressIdentified } from "./safe-press.js"
 
 const REMOVAL_LABEL = /remove\b.*\b(reaction|like)\b|you reacted|your reaction|tap to remove|double[- ]?tap to remove|\bunlike\b|press to remove|إزالة التفاعل|إزالة الإعجاب|اضغط للإزالة|انقر للإزالة|اضغط مرتين|tepkiyi kaldır|beğeniyi kaldır/i
@@ -280,7 +280,7 @@ function chipInside(row) {
 		if (name && !isEmojiOnly(name.replace(/\d+/g, ""))) {
 			return false
 		}
-		return showsOnlyEmoji(control)
+		return showsOnlyEmoji(control) && !isEmojiMessage(control)
 	}) || null
 }
 
@@ -538,7 +538,7 @@ export async function removeOwnReaction(row, window, signal) {
 		if (await waitUntilCleared(cleared, 900)) {
 			return "removed"
 		}
-		if (mayRetry && confirm.isConnected) {
+		if (mayRetry && confirm.isConnected && !signal?.aborted) {
 			// The entry is still open, so that press did nothing.
 			pressIdentified(confirm, true)
 		}

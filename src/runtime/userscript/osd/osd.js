@@ -13,6 +13,9 @@ import { paceLabel, readPace, writePace, createHold, clearPaceHold } from "../..
 import { countOwnMessagesOnScreen, findMessagesWrapper, threadTitle } from "../../../ui/default/dom-lookup.js"
 import { isRangeReversed } from "../../../ui/default/run-filters.js"
 import { isFinishedStatus, playDonePing } from "../../../ui/default/done-ping.js"
+import { hasOpenConfirm } from "../../../ui/default/ui-message.js"
+import { rememberPlace } from "../../../ui/default/paused-place.js"
+import { dismissWithEscape } from "../../../ui/default/safe-press.js"
 import { runInterleaved } from "../../../ui/default/combined-run.js"
 
 const MESSAGES_KEY = "idmu-run-messages"
@@ -264,7 +267,9 @@ class OSD {
 		this._idmu = new IDMU(this.window, this.onStatusText.bind(this))
 		this._strategy = new DefaultStrategy(this._idmu) // TODO move out
 		this._reactionStrategy = new RemoveReactionsStrategy(this._idmu)
-		this._hold = createHold()
+		this._hold = createHold(() => this.#onParked())
+		this._locked = false
+		this._returnToPlace = null
 		this._strategy.setHold(this._hold)
 		this._reactionStrategy.setHold(this._hold)
 		this._activeStrategy = null
@@ -461,6 +466,39 @@ class OSD {
 		this._filters?.setDisabled(disabled)
 	}
 
+	/**
+	 * Cover the page and block the keyboard, so a stray click does not land in the middle of an unsend.
+	 */
+	#lockPage() {
+		this._locked = true
+		this.overlayElement.style.display = ""
+		this.overlayElement.focus()
+	}
+
+	/**
+	 * Give the page back.
+	 *
+	 * @param {boolean} [tidy=true] Close a menu the run left open. While the page was locked nobody else can have opened one.
+	 */
+	#unlockPage(tidy = true) {
+		if (tidy && this._locked && this.document.querySelector("[role=dialog], [role=menu], [role=listbox]")) {
+			dismissWithEscape(this.document)
+		}
+		this._locked = false
+		this.overlayElement.style.display = "none"
+	}
+
+	/**
+	 * A paused run finishes the message it is on. Only then is it safe to hand the page over.
+	 */
+	#onParked() {
+		if (!this._returnToPlace) {
+			this.#unlockPage()
+			this._returnToPlace = rememberPlace(this.window)
+		}
+		this.onStatusText("Paused. You can use the chat. Resume goes back to this place.")
+	}
+
 	async #startRun() {
 		const generation = ++this._runGeneration
 		this._busy = true
@@ -469,8 +507,7 @@ class OSD {
 		const reactions = this._reactionsInput.checked
 		this._activeButton = button
 		this._activeStrategy = reactions ? this._reactionStrategy : this._strategy
-		this.overlayElement.style.display = ""
-		this.overlayElement.focus()
+		this.#lockPage()
 		button.textContent = "Pause"
 		button.style.backgroundColor = "#363636"
 		this._stopButton.style.display = ""
@@ -503,10 +540,11 @@ class OSD {
 			}
 			this._busy = false
 			this._suppressPing = false
+			// First, so nothing that fails after it can leave the page locked.
+			this.#onRunFinished()
 			if (this._pingInput && this._pingInput.checked && isFinishedStatus(this.statusElement.textContent)) {
 				playDonePing(this.window)
 			}
-			this.#onRunFinished()
 		}
 	}
 
@@ -595,6 +633,15 @@ class OSD {
 				return
 			}
 			if (this._hold.isPaused()) {
+				if (this._returnToPlace && hasOpenConfirm(this.document)) {
+					// The run would take that dialog for its own.
+					this.onStatusText("Close the Unsend window first, then press Resume.")
+					return
+				}
+				this.#lockPage()
+				this._returnToPlace?.()
+				this._returnToPlace = null
+				this.onStatusText("Resuming...")
 				this._hold.resume()
 				this.unsendThreadMessagesButton.textContent = "Pause"
 				this.unsendThreadMessagesButton.style.backgroundColor = "#363636"
@@ -602,7 +649,7 @@ class OSD {
 				this._hold.pause()
 				this.unsendThreadMessagesButton.textContent = "Resume"
 				this.unsendThreadMessagesButton.style.backgroundColor = "#4A5DF9"
-				this.onStatusText("Paused. Resume keeps this place.")
+				this.onStatusText("Pausing. Finishing the current step first...")
 			}
 			return
 		}
@@ -630,7 +677,10 @@ class OSD {
 	#stopRun() {
 		this._strategy.stop()
 		this._reactionStrategy.stop()
+		this._returnToPlace = null
 		this._hold.resume()
+		// What is left of the run only closes its own menu, so there is no reason to wait for it.
+		this.#unlockPage(false)
 	}
 
 	#onSkipClick() {
@@ -697,8 +747,8 @@ class OSD {
 	 * @returns {boolean}
 	 */
 	#onWindowKeyEvent(event) {
-		if((this._busy || this.strategy.isRunning()) && (event.isTrusted || event.key !== "Escape")) {
-			console.log("User interaction is disabled as the unsending is still running; Please stop the execution first.")
+		if(this._locked && (event.isTrusted || event.key !== "Escape")) {
+			console.log("User interaction is disabled as the unsending is still running; Please pause or stop the execution first.")
 			event.stopImmediatePropagation()
 			event.preventDefault()
 			event.stopPropagation()
@@ -709,7 +759,9 @@ class OSD {
 
 	#onRunFinished() {
 		console.debug("render onRunFinished")
+		this._returnToPlace = null
 		this._hold.resume()
+		this.#unlockPage()
 		this.#restorePace()
 		const button = this._activeButton || this.unsendThreadMessagesButton
 		button.textContent = button.dataTextContent
@@ -721,7 +773,6 @@ class OSD {
 			this._skipButton.style.display = "none"
 		}
 		this.#setRunSwitchesDisabled(false)
-		this.overlayElement.style.display = "none"
 		this.statusElement.style.color = "white"
 		this._activeStrategy = null
 		this._activeButton = null

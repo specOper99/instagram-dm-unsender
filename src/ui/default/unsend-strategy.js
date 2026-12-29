@@ -194,7 +194,7 @@ class DefaultStrategy extends UnsendStrategy {
 				for (let retry = 1; retry <= 3; retry++) {
 					this.idmu.setStatusText(`No messages detected, retrying (${retry}/3)...`)
 					console.debug(`DefaultStrategy: 0 messages found, retry ${retry}/3`)
-					await new Promise(resolve => setTimeout(resolve, 2000))
+					await waitFor(2000, signal, this._hold)
 					if (signal.aborted) break
 					this._allPagesLoaded = false
 					this._consecutiveFailures = 0

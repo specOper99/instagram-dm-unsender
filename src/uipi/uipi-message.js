@@ -45,6 +45,10 @@ class UIPIMessage {
 			if (!dialogButton) {
 				return false
 			}
+			if (abortController.signal.aborted) {
+				// Stopped or skipped while the dialog opened. Close it, do not confirm it.
+				throw new Error("Aborted before the confirm")
+			}
 			const confirmed = await this.uiMessage.confirmUnsend(dialogButton, abortController)
 			if (!confirmed) {
 				return "refused"

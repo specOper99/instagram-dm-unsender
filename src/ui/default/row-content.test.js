@@ -61,3 +61,9 @@ test("their message stays theirs when its badge is an end-aligned image", t => {
 	element.querySelector("img").setAttribute("alt", "Photo")
 	t.true(hasOwnBubble(element, t.context.window))
 })
+
+test("your emoji message is yours even when it is a button", t => {
+	const element = row(t.context.document, "<div style='display: flex; justify-content: flex-end'><div role='button' style='font-size: 40px'>❤️</div></div>")
+	t.true(hasOwnBubble(element, t.context.window))
+	t.is(rowBody(element).text, "❤️")
+})

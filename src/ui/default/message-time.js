@@ -1,6 +1,7 @@
 /** @module message-time Read a chat row's time without trusting the message text */
 
-import { hasOwnBubble } from "./row-content.js"
+import { hasOwnBubble, textBox } from "./row-content.js"
+import { isNoticeText } from "./strings.js"
 
 const HEADING_HOPS = 400
 
@@ -237,11 +238,9 @@ function looksLikeMessage(element) {
 	if (element.querySelector("img, video, button, [role=button]") || hasOwnBubble(element, element.ownerDocument.defaultView)) {
 		return true
 	}
-	const range = element.ownerDocument.createRange()
-	range.selectNodeContents(element)
 	const row = element.getBoundingClientRect()
-	const text = typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect() : null
-	if (!text?.width || !row.width || text.width > row.width * 0.9) {
+	const text = textBox(element)
+	if (!text || !row.width || text.width > row.width * 0.9) {
 		return false
 	}
 	return Math.abs((text.left + text.right) / 2 - (row.left + row.right) / 2) > row.width * 0.1
@@ -283,7 +282,8 @@ function nearestHeading(element, now, older) {
 		if (text.length > 0 && text.length <= 40) {
 			const date = parseDateHeading(text, now)
 			const dated = date || /\d{1,2}:\d{2}|\b(?:19|20)\d{2}\b/.test(text)
-			if (dated && !looksLikeMessage(cursor)) {
+			// "Missed audio call 3:05 PM" is not a separator.
+			if (dated && !isNoticeText(text) && !looksLikeMessage(cursor)) {
 				return { date, found: true, vague: isVagueDay(text, now) }
 			}
 		}

@@ -45,7 +45,7 @@ async function reconnect(idmu, signal, hold) {
  * @param {AbortSignal} signal
  * @param {{ gate: function(AbortSignal): Promise<void>, isPaused: function(): boolean }} hold
  * @param {function(): Element[]} waiting
- * @returns {Promise<"scrolled"|"fetched"|"done"|"stalled"|"aborted">}
+ * @returns {Promise<"scrolled"|"fetched"|"done"|"stalled"|"pushed"|"aborted">}
  */
 async function loadDates(root, view, signal, hold, waiting) {
 	const { reversed } = scrollMetrics(root, view)
@@ -81,7 +81,7 @@ async function loadDates(root, view, signal, hold, waiting) {
  * @param {function(): string} [options.stopReason] Why to end before the oldest message: "refused", "limit", or "range". Empty to go on
  * @param {function(): Element[]} [options.waiting] Rows the last visit passed over because their date is not loaded
  * @param {boolean} [options.fromNewest] Start at the newest message, wherever the thread is scrolled
- * @returns {Promise<"done"|"stalled"|"missing"|"aborted"|"refused"|"limit"|"range"|"unanchored">}
+ * @returns {Promise<"done"|"stalled"|"missing"|"aborted"|"refused"|"limit"|"range"|"pushed"|"unanchored">}
  */
 export async function walkThread({ idmu, signal, hold, visit, onPage, stopReason = () => "", waiting = () => [], fromNewest = false }) {
 	const view = idmu.window
@@ -123,7 +123,7 @@ export async function walkThread({ idmu, signal, hold, visit, onPage, stopReason
 			if (!isLastPage && lookups < MAX_LOOKUPS_PER_SCREEN && waiting().length > 0) {
 				lookups++
 				const reached = await loadDates(root, view, signal, hold, waiting)
-				if (reached === "aborted" || reached === "stalled") {
+				if (reached === "aborted" || reached === "stalled" || reached === "pushed") {
 					return reached
 				}
 				isLastPage = reached === "done"
@@ -160,6 +160,7 @@ export async function walkThread({ idmu, signal, hold, visit, onPage, stopReason
 export function outcomeLine(outcome) {
 	return {
 		aborted: "Aborted.",
+		pushed: "Stopped. Instagram keeps moving the chat back, so older messages were not reached.",
 		stalled: "Stopped. Older messages did not load.",
 		missing: "Stopped. No message list on screen.",
 		refused: "Stopped. Instagram keeps refusing. Wait a while before starting again.",

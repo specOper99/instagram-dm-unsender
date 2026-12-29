@@ -6,6 +6,8 @@ const IGNORED_TAGS = new Set(["svg", "title", "time", "style", "script"])
 const MEDIA_TAGS = new Set(["img", "video", "audio", "canvas"])
 const BUBBLE_DEPTH = 8
 const SMALLEST_MEDIA = 48
+const SMALLEST_EMOJI_MESSAGE = 24
+const GAME_LABEL = /\bpong\b|\bplay\b/i
 
 /**
  * @param {string} text
@@ -66,6 +68,28 @@ export function showsOnlyEmoji(element) {
 }
 
 /**
+ * A message that is one emoji can be a button too: pressing it starts emoji pong.
+ * It is drawn large. A reaction badge is about as small as the text around it.
+ *
+ * @param {Element} button
+ * @returns {boolean}
+ */
+export function isEmojiMessage(button) {
+	if (!showsOnlyEmoji(button)) {
+		return false
+	}
+	if (GAME_LABEL.test(button.getAttribute("aria-label") || "")) {
+		return true
+	}
+	const picture = button.querySelector("img")
+	if (picture) {
+		return picture.getBoundingClientRect().height >= SMALLEST_EMOJI_MESSAGE
+	}
+	const holder = [button, ...button.querySelectorAll("*")].find(element => [...element.childNodes].some(node => node.nodeType === 3 && node.data.trim())) || button
+	return parseFloat(button.ownerDocument.defaultView.getComputedStyle(holder).fontSize) >= SMALLEST_EMOJI_MESSAGE
+}
+
+/**
  * A reaction badge, not a message that happens to be an emoji.
  *
  * @param {Element} element
@@ -75,7 +99,7 @@ function isReactionControl(element) {
 	if (REACTION_LABEL.test(element.getAttribute("aria-label") || "")) {
 		return true
 	}
-	return isButton(element) && showsOnlyEmoji(element)
+	return isButton(element) && showsOnlyEmoji(element) && !isEmojiMessage(element)
 }
 
 /**
@@ -91,7 +115,7 @@ function isChrome(element) {
 	if (!isButton(element) || element.querySelector(MEDIA)) {
 		return false
 	}
-	return element.hasAttribute("aria-label") || squash(element.textContent) === ""
+	return (element.hasAttribute("aria-label") && !isEmojiMessage(element)) || squash(element.textContent) === ""
 }
 
 /**
@@ -158,6 +182,32 @@ export function messageKind(row) {
 		return row.querySelector("[aria-label^='play' i], [aria-label*='voice' i], [aria-label*='audio' i]") ? "media" : ""
 	}
 	return text || emoji ? "text" : ""
+}
+
+/**
+ * Where the words themselves are. The boxes around them are often as wide as the pane.
+ *
+ * @param {Element} element
+ * @returns {{ left: number, right: number, width: number }|null} Null when the page has no layout to measure
+ */
+export function textBox(element) {
+	const doc = element.ownerDocument
+	const walker = doc.createTreeWalker(element, 4)
+	const range = doc.createRange()
+	let left = Infinity
+	let right = -Infinity
+	while (walker.nextNode()) {
+		if (!walker.currentNode.data.trim() || walker.currentNode.parentElement.closest("svg")) {
+			continue
+		}
+		range.selectNodeContents(walker.currentNode)
+		const rect = typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect() : null
+		if (rect?.width) {
+			left = Math.min(left, rect.left)
+			right = Math.max(right, rect.right)
+		}
+	}
+	return right > left ? { left, right, width: right - left } : null
 }
 
 /**
