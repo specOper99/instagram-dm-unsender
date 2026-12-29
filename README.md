@@ -20,13 +20,21 @@ The userscript allows a user to batch unsend DMs in a thread on the web version 
 - **Remove your reactions** from the other person's messages, on its own or in the same run.
 - **Choose what goes** with filters: a date range (or a preset such as the last 7 days), words to look for, words to protect, text or media only, how many of the newest to keep, and how many to unsend before stopping.
 - **Hide their messages** while you work, so only yours stay on screen.
-- **Pause, resume, skip, or stop** at any point, and set the speed. While paused or stopped, the chat is yours to use.
+- **Pause, resume, skip, or stop** at any point, and set the speed. While paused or stopped, the chat is yours to use, and Resume goes back to where the run was.
+- **Get past the lines Instagram adds**, such as "Audio call ended", "Ada took a screenshot", or an emoji pong score. They can stop a chat from scrolling, so they are hidden during a run and come back afterwards.
 - **Stay light in long chats.** Only the messages on or near the screen are looked at.
 - **Back off** when Instagram refuses, and stop after several refusals in a row.
 
 Every option is explained in the [user manual].
 
 > ⚠️ Unsending cannot be undone. The first time, set **Stop after** to a small number and try it on a chat that does not matter.
+
+## What's new in 1.1.0
+
+- Calls, screenshots, and similar lines no longer end a run before the top of the chat.
+- If older messages can't be reached, the status line says so instead of "Done".
+- A message that is a single emoji is unsent like any other, and is not mistaken for a reaction. Tapping one can start Instagram's emoji pong game.
+- Pause and Stop unlock the page. Before, it stayed covered while a run was paused.
 
 ## State of Affairs
 
@@ -54,7 +62,9 @@ This script is meant to be run on the page that lists the message threads.
 2. The script handles what is on screen, scrolls up, and loads older messages as it goes.
 3. It ends at the oldest message, at the start of your date range, or at your limit. The status line says which, and how many messages were unsent, kept, refused, or missed.
 
-Keep the tab in front during a run, because browsers slow down background tabs. Opening another chat stops the run.
+While a run is working, the page is covered and the keyboard is blocked, so that a stray click cannot land in the middle of an unsend. Press **Pause** or **Stop** to use the chat yourself.
+
+Keep the tab in front during a run, because browsers slow down background tabs. Opening another chat stops the run, also while it is paused.
 
 ![UI Preview](preview.gif)
 
@@ -76,6 +86,8 @@ To run the code in this repository, build it and add `dist/idmu.user.js` to your
 npm ci
 npm run build
 ```
+
+> The install links in the user manual, and the update address inside the script, belong to the [original project](https://github.com/thoughtsunificator/instagram-dm-unsender). Its version can differ from this one, so turn off automatic updates for the script if you built it from here.
 
 ## Development
 
